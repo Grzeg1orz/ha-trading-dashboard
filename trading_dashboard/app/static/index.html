@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading Dashboard</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="group">
+      <span class="title" id="title">BTC/USD</span>
+      <span class="muted" id="price-hint">referencyjna cena rynkowa (Coinbase)</span>
+    </div>
+    <div class="group">
+      <label>Interwał
+        <select id="gran">
+          <option value="900">15m</option>
+          <option value="3600" selected>1h</option>
+          <option value="21600">6h</option>
+          <option value="86400">1D</option>
+        </select>
+      </label>
+      <label>Zakres
+        <select id="range">
+          <option value="7">7 dni</option>
+          <option value="30" selected>30 dni</option>
+          <option value="90">90 dni</option>
+          <option value="all">Cała historia</option>
+        </select>
+      </label>
+      <label>Giełda <select id="f-exchange"><option value="">Wszystkie</option></select></label>
+      <label>Para <select id="f-symbol"><option value="">Wszystkie</option></select></label>
+      <label>Typ <select id="f-side">
+        <option value="">BUY + SELL</option><option value="buy">tylko BUY</option><option value="sell">tylko SELL</option>
+      </select></label>
+      <button id="btn-sync" type="button">Synchronizuj</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="chart-wrap">
+      <div id="chart"></div>
+      <div id="tooltip" class="tooltip hidden"></div>
+      <div id="chart-msg" class="chart-msg hidden"></div>
+    </section>
+
+    <section class="summary" id="summary"></section>
+
+    <section class="table-wrap">
+      <table id="trades">
+        <thead>
+          <tr>
+            <th>Czas</th><th>Giełda</th><th>Para</th><th>Typ</th>
+            <th class="num">Cena</th><th class="num">Ilość</th><th class="num">Wartość</th><th class="num">Opłata</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <footer class="status" id="status"></footer>
+  </main>
+
+  <script src="static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="static/app.js"></script>
+</body>
+</html>

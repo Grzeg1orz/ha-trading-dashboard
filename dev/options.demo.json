@@ -1,0 +1,14 @@
+{
+  "base_asset": "BTC",
+  "backfill_days": 30,
+  "sync_interval_minutes": 5,
+  "bybit_api_key": "demo",
+  "bybit_api_secret": "demo",
+  "bybit_base_url": "http://127.0.0.1:9101",
+  "bybit_categories": ["spot"],
+  "revolut_api_key": "demo",
+  "revolut_private_key_file": "revolut_private.pem",
+  "revolut_base_url": "http://127.0.0.1:9101",
+  "revolut_pairs": ["BTC-USD", "BTC-EUR", "BTC-USDC"],
+  "log_level": "info"
+}

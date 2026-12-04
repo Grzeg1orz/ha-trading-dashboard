@@ -35,6 +35,13 @@ Po najechaniu na znacznik pojawia się tooltip ze szczegółami (giełda, para, 
 openssl genpkey -algorithm ed25519 -out revolut_private.pem
 openssl pkey -in revolut_private.pem -pubout
 ```
+Na macOS wbudowany LibreSSL nie obsługuje Ed25519 (`Algorithm ed25519 not found`). Użyj wtedy skryptu:
+```
+python3 -m venv .venv && .venv/bin/pip install cryptography
+.venv/bin/python dev/gen_revolut_keys.py ~/revolut-keys
+```
+Skrypt zapisuje `revolut_private.pem` (chmod 600) i `revolut_public.pem` oraz wypisuje klucz publiczny do wklejenia w Revolut X.
+Trzymaj je poza katalogiem repozytorium (jeśli zostaną w repo, `*.pem` w `.gitignore` je zignoruje).
 Klucz publiczny wklej w Revolut X (web) przy tworzeniu klucza API (uprawnienia tylko do odczytu), a otrzymany 64-znakowy klucz
 wpisz w `revolut_api_key`. Plik `revolut_private.pem` skopiuj do katalogu konfiguracji add-onu
 (`/addon_configs/<prefix>_trading_dashboard/`, np. przez add-on Samba/SSH). Plik nigdy nie trafia do gita (`*.pem` w `.gitignore`).

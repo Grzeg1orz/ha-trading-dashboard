@@ -29,6 +29,24 @@ def _bind_host(default: str) -> str:
     return default
 
 
+def _drop_privileges(cfg, exchanges) -> None:
+    """HA mounts /data root-owned. Fix ownership, read secrets, then run as non-root."""
+    if os.geteuid() != 0:
+        return
+    uid = int(os.environ.get("APP_UID", "1001"))
+    os.makedirs(cfg.data_dir, exist_ok=True)
+    for root, dirs, files in os.walk(cfg.data_dir):
+        for name in [""] + dirs + files:
+            os.chown(os.path.join(root, name), uid, 0)
+    for ex in exchanges:
+        preload = getattr(ex, "preload", None)
+        if preload:
+            preload()  # key files may be root-only; read them before dropping
+    os.setgroups([])
+    os.setgid(uid)
+    os.setuid(uid)
+
+
 def main() -> None:
     try:
         cfg = load_config()
@@ -39,10 +57,12 @@ def main() -> None:
         format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}',
     )
     log = logging.getLogger("main")
+    exchanges = build_exchanges(cfg)
+    _drop_privileges(cfg, exchanges)
+    log.info("running as uid %d", os.geteuid())
     os.makedirs(cfg.data_dir, exist_ok=True)
 
     db = Database(cfg.db_path)
-    exchanges = build_exchanges(cfg)
     if not exchanges:
         log.warning("no exchange configured - set API keys in the add-on configuration")
     market = MarketData(cfg, db)

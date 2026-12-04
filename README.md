@@ -69,7 +69,7 @@ Dodanie giełdy: nowa klasa dziedzicząca po `Exchange` zwracająca znormalizowa
   znaczników z Twoich danych (bez płatnej biblioteki Advanced Charts), dlatego użyłem biblioteki, która to umożliwia.
 - Revolut X: dokumentacja API wymaga symbolu w ścieżce, więc pary trzeba wylistować w konfiguracji.
 - ByBit: pobierane są wykonania (`/v5/execution/list`), które API udostępnia za ostatnie ~2 lata.
-- Dockerfile używa `registry.redhat.io/ubi9/ubi-minimal` (wymóg polityki bezpieczeństwa). Ten rejestr wymaga logowania
-  na buildzie. Obrazu **nie budowałem** (brak Dockera na tej maszynie) - logikę przetestowano w Pythonie 3.9 lokalnie,
-  a obraz zbuduje Supervisor przy instalacji. Jeśli build się wywali na pobieraniu obrazu bazowego, to pierwsze miejsce do sprawdzenia.
+- Dockerfile używa obrazu Red Hat UBI (`ubi9/ubi-minimal`) z `registry.access.redhat.com`. Ten sam obraz w `registry.redhat.io`
+  wymaga logowania i build w Supervisorze kończy się błędem 401. Proces startuje jako root tylko po to, by poprawić uprawnienia
+  zamontowanego `/data`, po czym przełącza się na uid 1001 (`app/main.py::_drop_privileges`), zanim ruszy sieć i synchronizacja.
 - Brak kont HA/sekretów w repo; klucze są w opcjach add-onu (typ `password` ukrywa je w UI).

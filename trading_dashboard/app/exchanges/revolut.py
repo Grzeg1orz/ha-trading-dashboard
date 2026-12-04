@@ -54,6 +54,13 @@ class RevolutX(Exchange):
             self._key = key
         return self._key
 
+    def preload(self) -> None:
+        """Read the key early (while still root); a missing key is reported on first sync instead."""
+        try:
+            self._load_key()
+        except ExchangeError:
+            pass
+
     def _headers(self, path: str, query: str) -> Dict[str, str]:
         ts = str(int(time.time() * 1000))
         message = (ts + "GET" + path + query).encode()

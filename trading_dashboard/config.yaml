@@ -12,7 +12,7 @@ boot: auto
 # Served inside the HA UI through ingress (HA does the authentication).
 ingress: true
 ingress_port: 8099
-panel_icon: mdi:chart-candlestick
+panel_icon: mdi:bitcoin
 panel_title: Trading
 panel_admin: true
 # /config in the container = /addon_configs/<slug>/ (put revolut_private.pem there). /data = persistent DB.

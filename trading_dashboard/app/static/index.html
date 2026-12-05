@@ -49,8 +49,10 @@
         <label class="file-label">Plik do archiwizacji
           <input id="document-file" type="file" accept=".eml,.pdf,.html,.htm,.png,.jpg,.jpeg,.webp,.txt" required>
         </label>
-        <label class="trade-label">Powiąż z transakcją (możesz zaznaczyć kilka)
-          <select id="document-trades" multiple required></select>
+        <label class="trade-label">Wyszukaj transakcje (ID, giełda, data, para)
+          <input id="document-trade-search" type="search" placeholder="np. bybit, BTC/PLN, 2026-11-20">
+          <select id="document-trades" multiple required aria-label="Wybierz transakcje; możesz zaznaczyć kilka"></select>
+          <span class="muted">Zaznacz jedną lub kilka realizacji. Bez wyszukiwania wyświetlane są ostatnie 100.</span>
         </label>
         <div class="form-actions"><button id="btn-document-upload" type="submit">Dodaj do archiwum</button><span id="document-msg" class="muted" role="status"></span></div>
       </form>

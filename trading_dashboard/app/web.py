@@ -4,6 +4,9 @@ from __future__ import annotations
 import logging
 import os
 import time
+import json
+import uuid
+from pathlib import Path
 from typing import Any, Dict, List
 
 from aiohttp import ClientSession, ClientTimeout, web
@@ -19,6 +22,12 @@ log = logging.getLogger("web")
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 DAY_S = 86400
 MAX_CANDLES = 8000
+MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
+ALLOWED_DOCUMENT_TYPES = {
+    ".eml": "message/rfc822", ".pdf": "application/pdf", ".html": "text/html",
+    ".htm": "text/html", ".png": "image/png", ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg", ".webp": "image/webp", ".txt": "text/plain",
+}
 
 # style-src needs 'unsafe-inline': the chart library positions its DOM via inline styles.
 # Scripts stay locked to 'self' (no inline/eval), which is what matters for XSS.
@@ -53,6 +62,8 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
         return resp
 
     routes = web.RouteTableDef()
+    document_dir = os.path.join(cfg.data_dir, "documents")
+    os.makedirs(document_dir, exist_ok=True)
 
     def _int(request: web.Request, key: str, default=None, lo=None, hi=None):
         raw = request.query.get(key)
@@ -125,6 +136,71 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
             "source": "Coinbase",
         })
 
+    @routes.get("/api/documents")
+    async def get_documents(request: web.Request):
+        trade_id = _int(request, "trade_id", None, lo=1)
+        return web.json_response({"documents": db.list_documents(trade_id)})
+
+    @routes.post("/api/documents")
+    async def post_document(request: web.Request):
+        # Multipart upload: one file and one JSON array of linked trade database IDs.
+        try:
+            form = await request.post()
+            uploaded = form.get("file")
+            if uploaded is None or not hasattr(uploaded, "file"):
+                raise web.HTTPBadRequest(reason="missing file")
+            original_name = Path(str(uploaded.filename or "document")).name
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in ALLOWED_DOCUMENT_TYPES:
+                raise web.HTTPBadRequest(reason="unsupported file type")
+            raw = uploaded.file.read(MAX_DOCUMENT_BYTES + 1)
+            if not raw:
+                raise web.HTTPBadRequest(reason="empty file")
+            if len(raw) > MAX_DOCUMENT_BYTES:
+                raise web.HTTPRequestEntityTooLarge(max_size=MAX_DOCUMENT_BYTES, actual_size=len(raw))
+            try:
+                trade_ids = json.loads(str(form.get("trade_ids", "[]")))
+                if not isinstance(trade_ids, list) or not trade_ids:
+                    raise ValueError()
+                trade_ids = [int(x) for x in trade_ids]
+            except (ValueError, TypeError, json.JSONDecodeError):
+                raise web.HTTPBadRequest(reason="select at least one valid trade")
+            import hashlib
+            digest = hashlib.sha256(raw).hexdigest()
+            stored_name = uuid.uuid4().hex + suffix
+            path = os.path.join(document_dir, stored_name)
+            with open(path, "xb") as fh:
+                fh.write(raw)
+            try:
+                doc_id = db.add_document(stored_name, original_name, ALLOWED_DOCUMENT_TYPES[suffix],
+                                          len(raw), digest, trade_ids)
+            except Exception:
+                os.unlink(path)
+                raise
+            return web.json_response({"id": doc_id, "uploaded": True}, status=201)
+        except web.HTTPException:
+            raise
+        except Exception as exc:
+            log.warning("document upload failed: %s", exc)
+            raise web.HTTPBadRequest(reason="invalid upload")
+
+    @routes.get("/api/documents/{document_id:\\d+}/file")
+    async def get_document_file(request: web.Request):
+        document_id = int(request.match_info["document_id"])
+        doc = db.get_document(document_id)
+        if not doc:
+            raise web.HTTPNotFound()
+        path = os.path.join(document_dir, doc["stored_name"])
+        if not os.path.isfile(path):
+            raise web.HTTPNotFound(reason="document file missing")
+        # Always download untrusted HTML/EML rather than rendering it in the authenticated UI origin.
+        safe_name = doc["original_name"].replace('"', "_").replace("\\r", "_").replace("\\n", "_")
+        return web.FileResponse(path, headers={
+            "Content-Type": doc["media_type"],
+            "Content-Disposition": "attachment; filename*=UTF-8''" + __import__("urllib.parse", fromlist=["quote"]).quote(safe_name),
+            "X-Content-Type-Options": "nosniff",
+        })
+
     @routes.get("/api/trades")
     async def get_trades(request: web.Request):
         from_ms = _int(request, "from_ms", None, lo=0)
@@ -147,7 +223,7 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
         labels = {e.name: e.label for e in exchanges}
         return web.json_response({"trades": out, "exchange_labels": labels})
 
-    app = web.Application(middlewares=[security])
+    app = web.Application(middlewares=[security], client_max_size=MAX_DOCUMENT_BYTES + 1024 * 1024)
     app.add_routes(routes)
     app.router.add_static("/static", STATIC_DIR, follow_symlinks=False)
     return app

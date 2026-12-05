@@ -26,7 +26,7 @@ class Config:
 
     bybit_api_key: str = ""
     bybit_api_secret: str = ""
-    bybit_base_url: str = "https://api.bybit.com"
+    bybit_base_url: str = "https://api.bybit.eu"
     bybit_categories: List[str] = field(default_factory=lambda: ["spot"])
 
     revolut_api_key: str = ""

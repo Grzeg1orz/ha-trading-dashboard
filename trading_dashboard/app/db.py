@@ -284,6 +284,11 @@ class Database:
             row["trade_ids"] = [int(x) for x in row["trade_ids"].split(",") if x]
         return rows
 
+    def get_document_by_sha256(self, sha256: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM documents WHERE sha256=? ORDER BY id LIMIT 1", (sha256,)).fetchone()
+            return dict(row) if row else None
+
     def get_document(self, document_id: int) -> Optional[Dict[str, Any]]:
         with self._lock:
             row = self._conn.execute("SELECT * FROM documents WHERE id=?", (document_id,)).fetchone()

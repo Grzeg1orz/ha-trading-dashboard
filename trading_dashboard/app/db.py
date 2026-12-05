@@ -275,7 +275,7 @@ class Database:
                "FROM documents d JOIN document_trades dt ON dt.document_id=d.id")
         args: List[Any] = []
         if trade_id is not None:
-            sql += " WHERE dt.trade_id=?"
+            sql += " WHERE d.id IN (SELECT document_id FROM document_trades WHERE trade_id=?)"
             args.append(trade_id)
         sql += " GROUP BY d.id ORDER BY d.added_at_ms DESC"
         with self._lock:

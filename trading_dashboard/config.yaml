@@ -1,5 +1,5 @@
 name: "Trading Dashboard"
-version: "0.1.4"
+version: "0.1.5"
 slug: trading_dashboard
 description: "BTC/USD chart with your BUY/SELL fills from Revolut X and ByBit (full, permanent history)"
 url: "https://github.com/Grzeg1orz/ha-trading-dashboard"

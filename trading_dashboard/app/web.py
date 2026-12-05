@@ -6,7 +6,9 @@ import os
 import time
 import json
 import uuid
+import re
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any, Dict, List
 
 from aiohttp import ClientSession, ClientTimeout, web
@@ -197,10 +199,10 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
         if not os.path.isfile(path):
             raise web.HTTPNotFound(reason="document file missing")
         # Always download untrusted HTML/EML rather than rendering it in the authenticated UI origin.
-        safe_name = doc["original_name"].replace('"', "_").replace("\\r", "_").replace("\\n", "_")
+        safe_name = re.sub(r"[\\r\\n\\x00-\\x1f\\x7f]", "_", doc["original_name"]).replace('"', "_")
         return web.FileResponse(path, headers={
             "Content-Type": doc["media_type"],
-            "Content-Disposition": "attachment; filename*=UTF-8''" + __import__("urllib.parse", fromlist=["quote"]).quote(safe_name),
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(safe_name, safe=""),
             "X-Content-Type-Options": "nosniff",
         })
 

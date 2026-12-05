@@ -167,6 +167,9 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
                 raise web.HTTPBadRequest(reason="select at least one valid trade")
             import hashlib
             digest = hashlib.sha256(raw).hexdigest()
+            existing = db.get_document_by_sha256(digest)
+            if existing:
+                raise web.HTTPConflict(reason="this file is already archived (document #%s)" % existing["id"])
             stored_name = uuid.uuid4().hex + suffix
             path = os.path.join(document_dir, stored_name)
             with open(path, "xb") as fh:

@@ -102,6 +102,9 @@ async def test_fx_conversion(cfg, db):
     assert md.to_usd_rate("EUR", ms("2026-01-06T12:00:00")) == 1.20
     assert md.to_usd_rate("USDC", 0) == 1.0
     assert md.to_usd_rate("PLN", 0) is None
+    db.upsert_fx("PLN", [("2026-01-01", 0.25)])
+    md._reload_fx()
+    assert md.to_usd_rate("PLN", ms("2026-01-01T12:00:00")) == 0.25
 
 
 async def test_web_api(cfg, db):

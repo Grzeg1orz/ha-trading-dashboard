@@ -109,7 +109,7 @@ async def test_fx_conversion(cfg, db):
 
 async def test_web_api(cfg, db):
     now = int(time.time() * 1000)
-    db.insert_trades([mk("t1", now - 5000, quote="USDC", side="sell", price=50000.0)])
+    db.insert_trades([mk("t1", now - 5000, quote="USDC", side="sell", price=50000.0),\n                      mk("pln1", now - 5000, exchange="bybit", quote="PLN", side="buy", price=350000.0)])\n    import datetime as dt\n    trade_day = dt.datetime.fromtimestamp((now - 5000) / 1000, dt.timezone.utc).date().isoformat()\n    db.upsert_fx("PLN", [(trade_day, 0.25)])
     ex = FakeExchange([])
     md = MarketData(cfg, db)
     svc = SyncService(cfg, db, [ex], md)
@@ -119,7 +119,7 @@ async def test_web_api(cfg, db):
         assert r.status == 200
         assert "frame-ancestors" in r.headers["Content-Security-Policy"]
         body = await r.json()
-        assert body["trades"][0]["price_usd"] == 50000.0 and body["trades"][0]["side"] == "sell"
+        assert body["trades"][0]["price_usd"] == 50000.0 and body["trades"][0]["side"] == "sell"\n        pln_trade = next(t for t in body["trades"] if t["trade_id"] == "pln1")\n        assert pln_trade["quote"] == "PLN" and pln_trade["fx_to_usd"] == 0.25\n        assert pln_trade["price_usd"] == 87500.0
         assert (await c.get("/api/trades?from_ms=abc")).status == 400
         assert (await c.get("/api/candles?gran=7")).status == 400
         assert (await c.get("/api/config")).status == 200

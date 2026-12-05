@@ -129,3 +129,17 @@ async def test_revolut_missing_key_is_clean_error(cfg):
     async with ClientSession() as s:
         with pytest.raises(ExchangeError):
             await RevolutX(cfg).fetch_window(s, "BTC-USD", 1, 2)
+
+
+
+def test_bybit_parses_btc_pln_spot_fill():
+    row = {
+        "execId": "pln-fill-1", "symbol": "BTCPLN", "side": "Buy",
+        "execPrice": "350000", "execQty": "0.01", "execTime": "1764950400000",
+        "execType": "Trade", "execFee": "3.50", "feeCurrency": "PLN",
+    }
+    trade = Bybit._parse(row, "spot", "BTC")
+    assert trade is not None
+    assert trade.symbol == "BTC-PLN" and trade.quote == "PLN"
+    assert trade.price == 350000 and trade.qty == 0.01
+    assert trade.fee == 3.50 and trade.fee_currency == "PLN"

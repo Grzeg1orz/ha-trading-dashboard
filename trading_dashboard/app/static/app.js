@@ -134,6 +134,18 @@
       tr.appendChild(el("td", "num", fmt(t.qty, 8)));
       tr.appendChild(el("td", "num", fmt(t.quote_amount, 2) + " " + t.quote));
       tr.appendChild(el("td", "num", t.fee != null ? fmt(t.fee, 8) + " " + (t.fee_currency || "") : "-"));
+      const docsCell = el("td");
+      const linkedDocs = state.documents.filter((doc) => (doc.trade_ids || []).includes(t.id));
+      if (!linkedDocs.length) docsCell.textContent = "-";
+      linkedDocs.forEach((doc, i) => {
+        if (i) docsCell.appendChild(document.createTextNode(", "));
+        const a = el("a", null, "📎 " + doc.original_name);
+        a.href = "api/documents/" + doc.id + "/file";
+        a.setAttribute("download", doc.original_name);
+        a.addEventListener("click", (event) => event.stopPropagation());
+        docsCell.appendChild(a);
+      });
+      tr.appendChild(docsCell);
       tr.addEventListener("click", () => { chart.timeScale().scrollToPosition(0, false); focusTrade(t); });
       frag.appendChild(tr);
     });
@@ -171,6 +183,7 @@
   function renderDocuments() {
     const box = $("document-list");
     box.textContent = "";
+    renderTable(filtered());
     if (!state.documents.length) {
       box.appendChild(el("div", "muted", "Archiwum jest puste. Dodaj pierwsze potwierdzenie powyżej."));
       return;

@@ -110,6 +110,21 @@ def build_app(cfg: Config, db: Database, exchanges: List[Exchange], market: Mark
                          "volume": r["v"]} for r in rows],
         })
 
+    @routes.get("/api/price")
+    async def get_price(_: web.Request):
+        """Latest BTC/USD reference price from the configured Coinbase Exchange API."""
+        url = "%s/products/%s-USD/ticker" % (cfg.price_base_url, cfg.base_asset)
+        async with ClientSession(timeout=ClientTimeout(total=10)) as session:
+            async with session.get(url, headers={"User-Agent": "ha-trading-dashboard"}) as resp:
+                if resp.status != 200:
+                    raise MarketError("price source HTTP %s" % resp.status)
+                data = await resp.json(content_type=None)
+        return web.json_response({
+            "price": float(data["price"]),
+            "time": data.get("time"),
+            "source": "Coinbase",
+        })
+
     @routes.get("/api/trades")
     async def get_trades(request: web.Request):
         from_ms = _int(request, "from_ms", None, lo=0)

@@ -7,7 +7,7 @@
   // Marker shape identifies the exchange, colour identifies the side.
   const SHAPES = ["circle", "square"];
 
-  const state = { gran: 3600, trades: [], allTrades: [], candles: [], exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map() };
+  const state = { gran: 3600, trades: [], allTrades: [], candles: [], currentPrice: null, exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map() };
 
   // ---------------- chart ----------------
   const L = window.LightweightCharts;
@@ -110,6 +110,9 @@
     const boughtQty = qty(allBuys);
     const avgBuyUsd = boughtQty > 0 ? usd(allBuys) / boughtQty : null;
     card("Śr. cena zakupu BTC", avgBuyUsd != null ? fmt(avgBuyUsd, 2) + " USD" : "-");
+    card("Aktualna cena BTC", state.currentPrice != null ? fmt(state.currentPrice, 2) + " USD" : "brak danych");
+    const pnlPct = avgBuyUsd > 0 && state.currentPrice != null ? (state.currentPrice / avgBuyUsd - 1) * 100 : null;
+    card("Zysk / strata vs średnia", pnlPct != null ? (pnlPct > 0 ? "+" : "") + fmt(pnlPct, 2) + "%" : "-", pnlPct == null ? "" : (pnlPct >= 0 ? "buy" : "sell"));
     // legend
     Object.keys(state.shapeByEx).forEach((k) => {
       const sh = state.shapeByEx[k] === "square" ? "■" : "●";
@@ -197,14 +200,16 @@
     }
     showMsg("Ładowanie danych...");
     try {
-      const [c, t, all] = await Promise.all([
+      const [c, t, all, price] = await Promise.all([
         api("api/candles?gran=" + state.gran + "&from=" + from + "&to=" + now),
         api("api/trades?from_ms=" + (from * 1000)),
         rangeVal === "all" ? Promise.resolve(null) : api("api/trades?from_ms=0"),
+        api("api/price").catch(() => null),
       ]);
       state.candles = c.candles;
       state.trades = t.trades;
       state.allTrades = (all || t).trades;
+      if (price && Number.isFinite(Number(price.price))) state.currentPrice = Number(price.price);
       state.exLabels = t.exchange_labels;
       let i = 0;
       Object.keys(state.exLabels).forEach((k) => { if (!(k in state.shapeByEx)) state.shapeByEx[k] = SHAPES[i++ % SHAPES.length]; });
@@ -218,6 +223,16 @@
       showMsg("Błąd: " + e.message);
     }
     loadStatus();
+  }
+
+  async function loadPrice() {
+    try {
+      const p = await api("api/price");
+      if (Number.isFinite(Number(p.price))) {
+        state.currentPrice = Number(p.price);
+        renderSummary(filtered());
+      }
+    } catch (_) { /* keep last known price */ }
   }
 
   async function loadStatus() {
@@ -254,6 +269,7 @@
     });
     await load();
     setInterval(loadStatus, 30000);
+    setInterval(loadPrice, 60000);
     setInterval(load, 5 * 60 * 1000);
   }
   init();

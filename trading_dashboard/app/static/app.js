@@ -7,7 +7,7 @@
   // Marker shape identifies the exchange, colour identifies the side.
   const SHAPES = ["circle", "square"];
 
-  const state = { gran: 3600, trades: [], allTrades: [], candles: [], currentPrice: null, exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map() };
+  const state = { gran: 3600, trades: [], allTrades: [], candles: [], currentPrice: null, exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map(), documents: [], selectedDocTradeIds: new Set() };
 
   // ---------------- chart ----------------
   const L = window.LightweightCharts;
@@ -134,10 +134,106 @@
       tr.appendChild(el("td", "num", fmt(t.qty, 8)));
       tr.appendChild(el("td", "num", fmt(t.quote_amount, 2) + " " + t.quote));
       tr.appendChild(el("td", "num", t.fee != null ? fmt(t.fee, 8) + " " + (t.fee_currency || "") : "-"));
+      const docsCell = el("td");
+      const linkedDocs = state.documents.filter((doc) => (doc.trade_ids || []).includes(t.id));
+      if (!linkedDocs.length) docsCell.textContent = "-";
+      linkedDocs.forEach((doc, i) => {
+        if (i) docsCell.appendChild(document.createTextNode(", "));
+        const a = el("a", null, "📎 " + doc.original_name);
+        a.href = "api/documents/" + doc.id + "/file";
+        a.setAttribute("download", doc.original_name);
+        a.addEventListener("click", (event) => event.stopPropagation());
+        docsCell.appendChild(a);
+      });
+      tr.appendChild(docsCell);
       tr.addEventListener("click", () => { chart.timeScale().scrollToPosition(0, false); focusTrade(t); });
       frag.appendChild(tr);
     });
     tb.appendChild(frag);
+  }
+
+  // ---------------- manual document archive ----------------
+  function tradeOptionLabel(t) {
+    return fmtTime(t.ts_ms) + " | " + exLabel(t.exchange) + " | " + t.side.toUpperCase() +
+      " | " + t.base + "/" + t.quote + " | " + fmt(t.qty, 8) + " BTC | ID " + t.id;
+  }
+
+  function fillDocumentTradeOptions() {
+    const sel = $("document-trades");
+    const query = ($("document-trade-search").value || "").trim().toLowerCase();
+    const matches = state.allTrades.slice().reverse().filter((t) => {
+      const haystack = [t.id, t.trade_id, t.exchange, t.symbol, t.side, fmtTime(t.ts_ms), t.qty].join(" ").toLowerCase();
+      return !query || haystack.includes(query);
+    });
+    const visible = query ? matches.slice(0, 500) : matches.slice(0, 100);
+    sel.textContent = "";
+    visible.forEach((t) => {
+      const o = el("option", null, tradeOptionLabel(t));
+      o.value = String(t.id);
+      o.selected = state.selectedDocTradeIds.has(t.id);
+      sel.appendChild(o);
+    });
+  }
+
+
+  async function loadDocuments() {
+    try {
+      const result = await api("api/documents");
+      state.documents = result.documents || [];
+      renderDocuments();
+    } catch (e) {
+      $("document-list").textContent = "Nie udało się pobrać archiwum: " + e.message;
+    }
+  }
+
+  function renderDocuments() {
+    const box = $("document-list");
+    box.textContent = "";
+    renderTable(filtered());
+    if (!state.documents.length) {
+      box.appendChild(el("div", "muted", "Archiwum jest puste. Dodaj pierwsze potwierdzenie powyżej."));
+      return;
+    }
+    state.documents.forEach((doc) => {
+      const item = el("div", "document-item");
+      const link = el("a", null, doc.original_name);
+      link.href = "api/documents/" + doc.id + "/file";
+      link.setAttribute("download", doc.original_name);
+      item.appendChild(link);
+      item.appendChild(el("span", "document-meta", (doc.size_bytes / 1024).toFixed(1) + " KB"));
+      item.appendChild(el("span", "document-meta", "Dodano: " + fmtTime(doc.added_at_ms)));
+      const linked = (doc.trade_ids || []).map((id) => state.allTrades.find((t) => t.id === id)).filter(Boolean);
+      item.appendChild(el("span", "document-meta", "Transakcje: " + linked.map((t) =>
+        exLabel(t.exchange) + " " + t.side.toUpperCase() + " #" + t.id).join(", ")));
+      box.appendChild(item);
+    });
+  }
+
+  async function uploadDocument(event) {
+    event.preventDefault();
+    const file = $("document-file").files[0];
+    const tradeIds = Array.from(state.selectedDocTradeIds);
+    const msg = $("document-msg");
+    const button = $("btn-document-upload");
+    if (!file || !tradeIds.length) { msg.textContent = "Wybierz plik i co najmniej jedną transakcję."; return; }
+    if (file.size > 15 * 1024 * 1024) { msg.textContent = "Maksymalny rozmiar pliku to 15 MB."; return; }
+    const body = new FormData();
+    body.append("file", file);
+    body.append("trade_ids", JSON.stringify(tradeIds));
+    button.disabled = true;
+    msg.textContent = "Zapisywanie dokumentu…";
+    try {
+      await api("api/documents", { method: "POST", body });
+      $("document-form").reset();
+      state.selectedDocTradeIds.clear();
+      fillDocumentTradeOptions();
+      msg.textContent = "Dokument zapisany i przypisany do transakcji.";
+      await loadDocuments();
+    } catch (e) {
+      msg.textContent = "Błąd: " + e.message;
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function focusTrade(t) {
@@ -210,6 +306,7 @@
       state.trades = t.trades;
       state.allTrades = (all || t).trades;
       if (price && Number.isFinite(Number(price.price))) state.currentPrice = Number(price.price);
+      fillDocumentTradeOptions();
       state.exLabels = t.exchange_labels;
       let i = 0;
       Object.keys(state.exLabels).forEach((k) => { if (!(k in state.shapeByEx)) state.shapeByEx[k] = SHAPES[i++ % SHAPES.length]; });
@@ -217,6 +314,7 @@
       fillSelect($("f-exchange"), Object.keys(state.exLabels), exLabel);
       fillSelect($("f-symbol"), Array.from(new Set(state.trades.map((x) => x.symbol))).sort());
       render();
+      await loadDocuments();
       chart.timeScale().fitContent();
       showMsg("");
     } catch (e) {
@@ -259,6 +357,16 @@
     $("title").textContent = state.cfg.base_asset + "/USD";
     ["gran", "range"].forEach((id) => $(id).addEventListener("change", load));
     ["f-exchange", "f-symbol", "f-side"].forEach((id) => $(id).addEventListener("change", render));
+    $("document-form").addEventListener("submit", uploadDocument);
+    $("document-trades").addEventListener("change", () => {
+      Array.from($("document-trades").options).forEach((o) => {
+        const id = Number(o.value);
+        if (o.selected) state.selectedDocTradeIds.add(id);
+        else state.selectedDocTradeIds.delete(id);
+      });
+    });
+    $("document-trade-search").addEventListener("input", fillDocumentTradeOptions);
+    $("btn-doc-refresh").addEventListener("click", loadDocuments);
     $("btn-sync").addEventListener("click", async () => {
       const b = $("btn-sync");
       b.disabled = true;

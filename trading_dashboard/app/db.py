@@ -66,6 +66,22 @@ CREATE TABLE IF NOT EXISTS fx_rates (
     usd_rate REAL NOT NULL,   -- 1 unit of currency in USD
     PRIMARY KEY (currency, day)
 );
+
+CREATE TABLE IF NOT EXISTS documents (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    stored_name  TEXT NOT NULL UNIQUE,
+    original_name TEXT NOT NULL,
+    media_type   TEXT NOT NULL,
+    size_bytes   INTEGER NOT NULL,
+    sha256       TEXT NOT NULL,
+    added_at_ms  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_trades (
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    trade_id    INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+    PRIMARY KEY (document_id, trade_id)
+);
+CREATE INDEX IF NOT EXISTS idx_document_trades_trade ON document_trades (trade_id);
 """
 
 
@@ -225,6 +241,58 @@ class Database:
                 (gran, from_ts, to_ts),
             )
             self._conn.commit()
+
+    # ---- documents ----------------------------------------------------
+    def add_document(self, stored_name: str, original_name: str, media_type: str,
+                     size_bytes: int, sha256: str, trade_ids: Iterable[int]) -> int:
+        now = int(time.time() * 1000)
+        ids = sorted({int(x) for x in trade_ids})
+        if not ids:
+            raise ValueError("at least one trade must be linked")
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO documents (stored_name, original_name, media_type, size_bytes, sha256, added_at_ms) "
+                "VALUES (?,?,?,?,?,?)",
+                (stored_name, original_name, media_type, size_bytes, sha256, now),
+            )
+            doc_id = int(cur.lastrowid)
+            valid = {r[0] for r in self._conn.execute(
+                "SELECT id FROM trades WHERE id IN (%s)" % ",".join("?" for _ in ids), ids
+            )}
+            if valid != set(ids):
+                self._conn.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+                self._conn.commit()
+                raise ValueError("unknown trade id")
+            self._conn.executemany(
+                "INSERT INTO document_trades (document_id, trade_id) VALUES (?,?)",
+                [(doc_id, trade_id) for trade_id in ids],
+            )
+            self._conn.commit()
+            return doc_id
+
+    def list_documents(self, trade_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        sql = ("SELECT d.*, GROUP_CONCAT(dt.trade_id) AS trade_ids "
+               "FROM documents d JOIN document_trades dt ON dt.document_id=d.id")
+        args: List[Any] = []
+        if trade_id is not None:
+            sql += " WHERE d.id IN (SELECT document_id FROM document_trades WHERE trade_id=?)"
+            args.append(trade_id)
+        sql += " GROUP BY d.id ORDER BY d.added_at_ms DESC"
+        with self._lock:
+            rows = [dict(r) for r in self._conn.execute(sql, args).fetchall()]
+        for row in rows:
+            row["trade_ids"] = [int(x) for x in row["trade_ids"].split(",") if x]
+        return rows
+
+    def get_document_by_sha256(self, sha256: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM documents WHERE sha256=? ORDER BY id LIMIT 1", (sha256,)).fetchone()
+            return dict(row) if row else None
+
+    def get_document(self, document_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM documents WHERE id=?", (document_id,)).fetchone()
+            return dict(row) if row else None
 
     def stats(self) -> Dict[str, Any]:
         with self._lock:

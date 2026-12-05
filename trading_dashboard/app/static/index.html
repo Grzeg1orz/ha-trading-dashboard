@@ -15,18 +15,14 @@
     <div class="group">
       <label>Interwał
         <select id="gran">
-          <option value="900">15m</option>
-          <option value="3600" selected>1h</option>
-          <option value="21600">6h</option>
-          <option value="86400">1D</option>
+          <option value="900">15m</option><option value="3600" selected>1h</option>
+          <option value="21600">6h</option><option value="86400">1D</option>
         </select>
       </label>
       <label>Zakres
         <select id="range">
-          <option value="7">7 dni</option>
-          <option value="30" selected>30 dni</option>
-          <option value="90">90 dni</option>
-          <option value="all">Cała historia</option>
+          <option value="7">7 dni</option><option value="30" selected>30 dni</option>
+          <option value="90">90 dni</option><option value="all">Cała historia</option>
         </select>
       </label>
       <label>Giełda <select id="f-exchange"><option value="">Wszystkie</option></select></label>
@@ -37,31 +33,43 @@
       <button id="btn-sync" type="button">Synchronizuj</button>
     </div>
   </header>
-
   <main>
     <section class="chart-wrap">
-      <div id="chart"></div>
-      <div id="tooltip" class="tooltip hidden"></div>
+      <div id="chart"></div><div id="tooltip" class="tooltip hidden"></div>
       <div id="chart-msg" class="chart-msg hidden"></div>
     </section>
-
     <section class="summary" id="summary"></section>
+
+    <section class="documents panel">
+      <div class="panel-heading">
+        <div><h2>Archiwum potwierdzeń</h2><p class="muted">Dodaj oryginalny e-mail (.eml), PDF, HTML, obraz lub plik tekstowy i przypisz go do jednej albo kilku realizacji.</p></div>
+        <button id="btn-doc-refresh" type="button" class="secondary">Odśwież</button>
+      </div>
+      <form id="document-form">
+        <label class="file-label">Plik do archiwizacji
+          <input id="document-file" type="file" accept=".eml,.pdf,.html,.htm,.png,.jpg,.jpeg,.webp,.txt" required>
+        </label>
+        <label class="trade-label">Wyszukaj transakcje (ID, giełda, data, para)
+          <input id="document-trade-search" type="search" placeholder="np. bybit, BTC/PLN, 2026-11-20">
+          <select id="document-trades" multiple required aria-label="Wybierz transakcje; możesz zaznaczyć kilka"></select>
+          <span class="muted">Zaznacz jedną lub kilka realizacji. Bez wyszukiwania wyświetlane są ostatnie 100.</span>
+        </label>
+        <div class="form-actions"><button id="btn-document-upload" type="submit">Dodaj do archiwum</button><span id="document-msg" class="muted" role="status"></span></div>
+      </form>
+      <div id="document-list" class="document-list"><span class="muted">Ładowanie archiwum…</span></div>
+    </section>
 
     <section class="table-wrap">
       <table id="trades">
-        <thead>
-          <tr>
-            <th>Czas</th><th>Giełda</th><th>Para</th><th>Typ</th>
-            <th class="num">Cena</th><th class="num">Ilość</th><th class="num">Wartość</th><th class="num">Opłata</th>
-          </tr>
-        </thead>
+        <thead><tr>
+          <th>Czas</th><th>Giełda</th><th>Para</th><th>Typ</th>
+          <th class="num">Cena</th><th class="num">Ilość</th><th class="num">Wartość</th><th class="num">Opłata</th><th>Dokumenty</th>
+        </tr></thead>
         <tbody></tbody>
       </table>
     </section>
-
     <footer class="status" id="status"></footer>
   </main>
-
   <script src="static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="static/app.js"></script>
 </body>

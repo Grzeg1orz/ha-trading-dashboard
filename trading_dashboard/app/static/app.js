@@ -7,7 +7,7 @@
   // Marker shape identifies the exchange, colour identifies the side.
   const SHAPES = ["circle", "square"];
 
-  const state = { gran: 3600, trades: [], candles: [], exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map() };
+  const state = { gran: 3600, trades: [], allTrades: [], candles: [], exLabels: {}, shapeByEx: {}, seriesMarkers: null, byBucket: new Map() };
 
   // ---------------- chart ----------------
   const L = window.LightweightCharts;
@@ -105,6 +105,11 @@
     card("SELL", sells.length + " | " + fmt(qty(sells), 6) + " BTC | " + fmt(usd(sells)) + " USD", "sell");
     const net = qty(buys) - qty(sells);
     card("Netto BTC", fmt(net, 6));
+    // Portfolio-wide weighted average of all BUY fills, independent of chart filters/range.
+    const allBuys = state.allTrades.filter((t) => t.side === "buy" && t.price_usd != null && t.qty > 0);
+    const boughtQty = qty(allBuys);
+    const avgBuyUsd = boughtQty > 0 ? usd(allBuys) / boughtQty : null;
+    card("Śr. cena zakupu BTC", avgBuyUsd != null ? fmt(avgBuyUsd, 2) + " USD" : "-");
     // legend
     Object.keys(state.shapeByEx).forEach((k) => {
       const sh = state.shapeByEx[k] === "square" ? "■" : "●";
@@ -192,12 +197,14 @@
     }
     showMsg("Ładowanie danych...");
     try {
-      const [c, t] = await Promise.all([
+      const [c, t, all] = await Promise.all([
         api("api/candles?gran=" + state.gran + "&from=" + from + "&to=" + now),
         api("api/trades?from_ms=" + (from * 1000)),
+        rangeVal === "all" ? Promise.resolve(null) : api("api/trades?from_ms=0"),
       ]);
       state.candles = c.candles;
       state.trades = t.trades;
+      state.allTrades = (all || t).trades;
       state.exLabels = t.exchange_labels;
       let i = 0;
       Object.keys(state.exLabels).forEach((k) => { if (!(k in state.shapeByEx)) state.shapeByEx[k] = SHAPES[i++ % SHAPES.length]; });

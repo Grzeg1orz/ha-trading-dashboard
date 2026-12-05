@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 
 
 class Database:
-    def __init__(self, path: str):
+    def __init__(self, path: str, base_asset: str = "BTC"):
+        self.base_asset = base_asset.upper()
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
@@ -90,6 +91,7 @@ class Database:
     def insert_trades(self, trades: Iterable[Trade]) -> int:
         """Insert trades, ignoring duplicates. Returns number of NEW rows."""
         now = int(time.time() * 1000)
+        trades = (t for t in trades if t.base.upper() == self.base_asset)
         rows = [
             (
                 t.exchange, t.trade_id, t.symbol, t.base, t.quote, t.market, t.side,
@@ -120,8 +122,8 @@ class Database:
         symbol: Optional[str] = None,
         limit: int = 20000,
     ) -> List[Dict[str, Any]]:
-        sql = "SELECT * FROM trades WHERE 1=1"
-        args: List[Any] = []
+        sql = "SELECT * FROM trades WHERE base = ?"
+        args: List[Any] = [self.base_asset]
         if from_ms is not None:
             sql += " AND ts_ms >= ?"
             args.append(from_ms)
@@ -141,11 +143,11 @@ class Database:
 
     def trade_quotes(self) -> List[str]:
         with self._lock:
-            return [r[0] for r in self._conn.execute("SELECT DISTINCT quote FROM trades")]
+            return [r[0] for r in self._conn.execute("SELECT DISTINCT quote FROM trades WHERE base=?", (self.base_asset,))]
 
     def min_trade_ts(self, quote: str) -> Optional[int]:
         with self._lock:
-            r = self._conn.execute("SELECT MIN(ts_ms) FROM trades WHERE quote=?", (quote,)).fetchone()
+            r = self._conn.execute("SELECT MIN(ts_ms) FROM trades WHERE quote=? AND base=?", (quote, self.base_asset)).fetchone()
             return r[0]
 
     # ---- sync state ---------------------------------------------------
@@ -226,5 +228,5 @@ class Database:
 
     def stats(self) -> Dict[str, Any]:
         with self._lock:
-            r = self._conn.execute("SELECT COUNT(*), MIN(ts_ms), MAX(ts_ms) FROM trades").fetchone()
+            r = self._conn.execute("SELECT COUNT(*), MIN(ts_ms), MAX(ts_ms) FROM trades WHERE base=?", (self.base_asset,)).fetchone()
         return {"trade_count": r[0], "first_trade_ms": r[1], "last_trade_ms": r[2]}

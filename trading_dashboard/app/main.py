@@ -62,7 +62,7 @@ def main() -> None:
     log.info("running as uid %d", os.geteuid())
     os.makedirs(cfg.data_dir, exist_ok=True)
 
-    db = Database(cfg.db_path)
+    db = Database(cfg.db_path, cfg.base_asset)
     if not exchanges:
         log.warning("no exchange configured - set API keys in the add-on configuration")
     market = MarketData(cfg, db)

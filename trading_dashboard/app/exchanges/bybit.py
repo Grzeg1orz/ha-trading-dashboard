@@ -74,7 +74,7 @@ class Bybit(Exchange):
                 params["cursor"] = cursor
             result = await self._get(session, "/v5/execution/list", params)
             for row in result.get("list", []):
-                t = self._parse(row, scope)
+                t = self._parse(row, scope, self.cfg.base_asset)
                 if t:
                     out.append(t)
             cursor = result.get("nextPageCursor") or ""
@@ -83,13 +83,15 @@ class Bybit(Exchange):
         return out
 
     @staticmethod
-    def _parse(row: Dict[str, Any], category: str):
+    def _parse(row: Dict[str, Any], category: str, base_asset: str = "BTC"):
         if row.get("execType", "Trade") != "Trade":
             return None  # funding, fee rebates, etc.
         side = str(row.get("side", "")).lower()
         if side not in ("buy", "sell"):
             return None
         base, quote = split_symbol(row["symbol"])
+        if base.upper() != base_asset.upper():
+            return None  # dashboard tracks only the configured base asset
         fee = row.get("execFee")
         return Trade(
             exchange="bybit",
